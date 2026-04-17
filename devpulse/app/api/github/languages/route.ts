@@ -1,8 +1,14 @@
-import { format, subMonths } from "date-fns";
 import { getServerSession } from "next-auth";
 import { NextRequest, NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
-import { aggregateLanguageUsage, listAllPublicRepos, listAllRepos } from "@/lib/github";
+import {
+  aggregateLanguageUsage,
+  buildMonthlyCommitTrend,
+  fetchPublicUserEvents,
+  fetchUserEvents,
+  listAllPublicRepos,
+  listAllRepos,
+} from "@/lib/github";
 
 export async function GET(req: NextRequest) {
   try {
@@ -13,15 +19,16 @@ export async function GET(req: NextRequest) {
     if (!username) return NextResponse.json({ message: "Username required" }, { status: 400 });
 
     const source = session?.accessToken ? await listAllRepos(session.accessToken) : await listAllPublicRepos(username);
-    const languageUsage = aggregateLanguageUsage(source.repos).slice(0, 8);
+    const events = session?.accessToken ? await fetchUserEvents(username, session.accessToken) : await fetchPublicUserEvents(username);
+    const languageUsage = (await aggregateLanguageUsage(source.repos, session?.accessToken)).slice(0, 8);
+    const monthly = buildMonthlyCommitTrend(events.data, 6);
+    const topRepos = source.repos
+      .slice()
+      .sort((a, b) => b.stargazers_count - a.stargazers_count)
+      .slice(0, 5)
+      .map((repo) => ({ name: repo.name, stars: repo.stargazers_count, language: repo.language ?? "Unknown" }));
 
-    const monthly = Array.from({ length: 6 }).map((_, index) => {
-      const month = format(subMonths(new Date(), 5 - index), "MMM");
-      const count = source.repos.filter((repo) => format(new Date(repo.pushed_at), "MMM") === month).length;
-      return { month, commits: count };
-    });
-
-    return NextResponse.json({ username, languages: languageUsage, trend: monthly, rateLimit: source.rateLimit });
+    return NextResponse.json({ username, languages: languageUsage, trend: monthly, topRepos, rateLimit: source.rateLimit });
   } catch (error) {
     return NextResponse.json({ message: error instanceof Error ? error.message : "Unexpected error" }, { status: 500 });
   }

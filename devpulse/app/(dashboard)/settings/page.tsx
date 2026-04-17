@@ -1,7 +1,7 @@
 "use client";
 
 import { signIn, signOut } from "next-auth/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 export default function SettingsPage() {
   const [range, setRange] = useState("30");
   const [isPublic, setIsPublic] = useState(false);
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem("devpulse-range");
+    if (saved) setRange(saved);
+  }, []);
+
+  const updateRange = (value: string) => {
+    setRange(value);
+    window.localStorage.setItem("devpulse-range", value);
+    toast.success(`Default stats range set to ${value === "365" ? "1yr" : `${value}d`}`);
+  };
 
   const saveVisibility = async (nextValue: boolean) => {
     const response = await fetch("/api/profile/visibility", {
@@ -46,11 +57,12 @@ export default function SettingsPage() {
               { label: "90d", value: "90" },
               { label: "1yr", value: "365" },
             ].map((item) => (
-              <Button key={item.value} variant={range === item.value ? "default" : "outline"} onClick={() => setRange(item.value)}>
+              <Button key={item.value} variant={range === item.value ? "default" : "outline"} onClick={() => updateRange(item.value)}>
                 {item.label}
               </Button>
             ))}
           </div>
+          <p className="mt-2 text-sm text-slate-400">Selected default range: {range === "365" ? "1 year" : `${range} days`}</p>
         </CardContent>
       </Card>
 

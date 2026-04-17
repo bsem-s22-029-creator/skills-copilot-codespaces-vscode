@@ -1,7 +1,5 @@
 # DevPulse
 
-![DevPulse Dashboard Screenshot](./public/devpulse-screenshot-placeholder.png)
-
 A production-ready developer analytics dashboard powered by GitHub APIs. DevPulse helps engineers track commits, streaks, language usage, and productivity trends through a polished SaaS-style experience.
 
 ## Tech Stack

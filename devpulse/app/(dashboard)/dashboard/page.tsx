@@ -16,27 +16,26 @@ type StatsResponse = {
   rateLimit: { remaining: number; limit: number };
 };
 
+type LanguageResponse = {
+  topRepos: Array<{ name: string; stars: number; language: string }>;
+};
+
 export default function DashboardOverviewPage() {
   const [stats, setStats] = useState<StatsResponse | null>(null);
   const [commits, setCommits] = useState<Array<{ date: string; commits: number }>>([]);
+  const [topRepos, setTopRepos] = useState<Array<{ name: string; stars: number; language: string }>>([]);
 
   useEffect(() => {
     Promise.all([
       fetch("/api/github/stats").then((r) => r.json()),
       fetch("/api/github/commits").then((r) => r.json()),
       fetch("/api/github/languages").then((r) => r.json()),
-    ]).then(([statsData, commitsData, languageData]) => {
+    ]).then(([statsData, commitsData, languageData]: [StatsResponse, { points: Array<{ date: string; commits: number }> }, LanguageResponse]) => {
       setStats(statsData);
       setCommits(commitsData.points?.slice(-30) ?? []);
-      setTopRepos((languageData.languages ?? []).slice(0, 5).map((item: { name: string; repoCount: number }) => ({
-        name: item.name,
-        stars: item.repoCount,
-        language: item.name,
-      })));
+      setTopRepos(languageData.topRepos ?? []);
     });
   }, []);
-
-  const [topRepos, setTopRepos] = useState<Array<{ name: string; stars: number; language: string }>>([]);
 
   if (!stats) {
     return <div className="grid gap-4 md:grid-cols-3">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-28" />)}</div>;

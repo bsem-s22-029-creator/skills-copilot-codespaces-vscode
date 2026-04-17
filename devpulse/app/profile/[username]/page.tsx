@@ -7,11 +7,12 @@ import { Button } from "@/components/ui/button";
 import { StatsCard } from "@/components/dashboard/StatsCard";
 import { LanguageChart } from "@/components/dashboard/LanguageChart";
 import { CommitGraph } from "@/components/dashboard/CommitGraph";
+import type { DashboardStats } from "@/types/github";
 
 export default function PublicProfilePage() {
   const params = useParams<{ username: string }>();
   const username = params.username;
-  const [stats, setStats] = useState<any>(null);
+  const [stats, setStats] = useState<DashboardStats | null>(null);
   const [languages, setLanguages] = useState<{ languages: Array<{ name: string; percent: number }>; trend: Array<{ month: string; commits: number }> }>({ languages: [], trend: [] });
   const [streak, setStreak] = useState<{ days: Array<{ date: string; contributionCount: number }> }>({ days: [] });
 

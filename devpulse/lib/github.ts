@@ -1,4 +1,4 @@
-import { addDays, format, subDays } from "date-fns";
+import { addDays, format, startOfMonth, subDays, subMonths } from "date-fns";
 import type {
   CommitPoint,
   ContributionCalendar,
@@ -52,6 +52,10 @@ export async function fetchUserRepos(accessToken: string, page = 1): Promise<{ d
 
 export async function fetchPublicRepos(username: string, page = 1) {
   return githubFetch<GitHubRepo[]>(`/users/${username}/repos?per_page=100&page=${page}&sort=pushed`);
+}
+
+export async function fetchRepoLanguages(owner: string, repo: string, accessToken?: string) {
+  return githubFetch<Record<string, number>>(`/repos/${owner}/${repo}/languages`, accessToken);
 }
 
 export async function fetchUserEvents(username: string, accessToken: string, page = 1) {
@@ -149,16 +153,21 @@ export async function listAllPublicRepos(username: string) {
   return { repos, rateLimit };
 }
 
-export function aggregateLanguageUsage(repos: GitHubRepo[]): LanguageUsage[] {
+export async function aggregateLanguageUsage(repos: GitHubRepo[], accessToken?: string): Promise<LanguageUsage[]> {
   const map = new Map<string, { bytes: number; repoSet: Set<number> }>();
+  const candidates = repos.slice(0, 50);
 
-  for (const repo of repos) {
-    const language = repo.language ?? "Unknown";
-    const current = map.get(language) ?? { bytes: 0, repoSet: new Set<number>() };
-    current.bytes += 1;
-    current.repoSet.add(repo.id);
-    map.set(language, current);
-  }
+  await Promise.all(
+    candidates.map(async (repo) => {
+      const { data } = await fetchRepoLanguages(repo.owner.login, repo.name, accessToken);
+      Object.entries(data).forEach(([language, bytes]) => {
+        const current = map.get(language) ?? { bytes: 0, repoSet: new Set<number>() };
+        current.bytes += bytes;
+        current.repoSet.add(repo.id);
+        map.set(language, current);
+      });
+    })
+  );
 
   const total = Array.from(map.values()).reduce((acc, item) => acc + item.bytes, 0);
 
@@ -189,6 +198,25 @@ export function buildCommitSeries(events: GitHubEvent[], days = 30): CommitPoint
   }
 
   return Array.from(points.entries()).map(([date, commits]) => ({ date, commits }));
+}
+
+export function buildMonthlyCommitTrend(events: GitHubEvent[], months = 6) {
+  const points = Array.from({ length: months }).map((_, i) => {
+    const d = startOfMonth(subMonths(new Date(), months - i - 1));
+    return { key: format(d, "yyyy-MM"), month: format(d, "MMM yy"), commits: 0 };
+  });
+
+  const index = new Map(points.map((item) => [item.key, item]));
+
+  for (const event of events) {
+    if (event.type !== "PushEvent") continue;
+    const key = event.created_at.slice(0, 7);
+    const target = index.get(key);
+    if (!target) continue;
+    target.commits += event.payload.commits?.length ?? 0;
+  }
+
+  return points;
 }
 
 export function calculateStreak(days: Array<{ date: string; contributionCount: number }>) {
@@ -231,7 +259,7 @@ export async function getDashboardStats(username: string, accessToken?: string):
     ]);
 
     const stars = repos.reduce((acc, repo) => acc + repo.stargazers_count, 0);
-    const languages = aggregateLanguageUsage(repos);
+    const languages = await aggregateLanguageUsage(repos, accessToken);
     const contributionDays = calendar.data.weeks.flatMap((week) => week.contributionDays);
     const streak = calculateStreak(contributionDays);
     const commitSeries = buildCommitSeries(eventsResponse.data, 30);
@@ -258,7 +286,7 @@ export async function getDashboardStats(username: string, accessToken?: string):
   ]);
 
   const stars = repos.reduce((acc, repo) => acc + repo.stargazers_count, 0);
-  const languages = aggregateLanguageUsage(repos);
+  const languages = await aggregateLanguageUsage(repos);
   const commitSeries = buildCommitSeries(eventsResponse.data, 30);
   const yearSeries = buildCommitSeries(eventsResponse.data, 365);
   const streak = calculateStreak(yearSeries.map((day) => ({ date: day.date, contributionCount: day.commits })));
